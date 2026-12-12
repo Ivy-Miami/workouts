@@ -302,6 +302,8 @@ async function loadExercises() {
   });
   WORKOUTS = WORKOUT_META.map(m => ({
     ...m,
+    // label follows the (editable) day title + focus, so a program revision shows up in the dropdown
+    label: String(m.title || m.label).replace(/\s*[—–-]\s*/, " · ") + (m.focus ? " (" + m.focus + ")" : ""),
     exercises: byWorkout[m.id] || [],
     hiddenExercises: hiddenByWorkout[m.id] || [],
   }));
@@ -1041,7 +1043,9 @@ function renderTrain() {
   const w = workoutById(currentWorkoutId);
   const el = document.getElementById("trainTab");
 
-  const workoutOptions = WORKOUTS.map(x => `<option value="${x.id}" ${x.id===currentWorkoutId?"selected":""}>${x.label}</option>`).join("");
+  // a retired day (every exercise hidden) drops out of the picker, but stays selectable if it is the one open
+  const pickable = WORKOUTS.filter(x => x.exercises.length > 0 || x.id === currentWorkoutId);
+  const workoutOptions = (pickable.length ? pickable : WORKOUTS).map(x => `<option value="${x.id}" ${x.id===currentWorkoutId?"selected":""}>${x.label}</option>`).join("");
 
   let totalSets = 0, doneSets = 0;
   w.exercises.forEach((ex, ei) => {
