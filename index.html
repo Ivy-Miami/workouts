@@ -478,7 +478,7 @@ let saveTimer = null;
 let noteSaveTimer = null;
 let progressWorkoutId = "day1";
 let progressView = "week"; // "week" | "trend" | a WORKOUTS id | "cardio"
-let cardioEntry = { minutes: "", done: false, notes: "", rowId: null };
+let cardioEntry = { minutes: "", steps: "", done: false, notes: "", rowId: null };
 let cardioSaveTimer = null;
 let weekOffset = 0; // 0 = this week, -1 = last week, etc. (for the Week progress view)
 let trendExercise = null; // set once the exercise catalog loads
@@ -681,7 +681,7 @@ async function loadLastSessionLabels(w, beforeDate, token) {
 }
 
 async function loadCardio(dateStr, token) {
-  cardioEntry = { minutes: "", done: false, notes: "", rowId: null };
+  cardioEntry = { minutes: "", steps: "", done: false, notes: "", rowId: null };
   if (!sb) return;
   let data, error;
   try {
@@ -692,7 +692,7 @@ async function loadCardio(dateStr, token) {
   if (token !== undefined && token !== sessionLoadToken) return; // stale — a newer selection has since started
   if (error) { console.error(error); return; }
   if (data) {
-    cardioEntry = { minutes: data.minutes ?? "", done: !!data.done, notes: data.notes ?? "", rowId: data.id };
+    cardioEntry = { minutes: data.minutes ?? "", steps: data.steps ?? "", done: !!data.done, notes: data.notes ?? "", rowId: data.id };
   }
 }
 
@@ -860,6 +860,8 @@ async function writeCardio() {
     done: !!cardioEntry.done,
     notes: cardioEntry.notes || null,
   };
+  // steps column is added by the SQL update; only send it once something is entered so cardio saving never breaks before that runs
+  if (cardioEntry.steps !== "" && cardioEntry.steps != null) row.steps = Number(cardioEntry.steps);
   let data, error;
   try {
     ({ data, error } = await sb.from("cardio")
@@ -1182,6 +1184,10 @@ function renderTrain() {
           <label>MINUTES</label>
           <input type="number" inputmode="numeric" id="cardioMinutes" placeholder="min" value="${cardioEntry.minutes ?? ''}" />
         </div>
+        <div class="field">
+          <label>STEPS (goal 10,000)</label>
+          <input type="number" inputmode="numeric" id="cardioSteps" placeholder="steps" value="${cardioEntry.steps ?? ''}" />
+        </div>
         <div class="field" style="display:flex;align-items:flex-end;gap:8px;">
           <button class="chalk-check" id="cardioDoneBtn">${chalkCheckSVG(cardioEntry.done)}</button>
           <span class="mono" style="font-size:12px;color:var(--chalk-dim)">Done</span>
@@ -1267,6 +1273,10 @@ function renderTrain() {
 
   document.getElementById("cardioMinutes").addEventListener("input", (e) => {
     cardioEntry.minutes = e.target.value;
+    queueCardioSave();
+  });
+  document.getElementById("cardioSteps").addEventListener("input", (e) => {
+    cardioEntry.steps = e.target.value;
     queueCardioSave();
   });
   document.getElementById("cardioNotes").addEventListener("input", (e) => {
@@ -1487,7 +1497,7 @@ async function renderProgress() {
       </div>`;
     if (cardioByDate[dateStr]) {
       const c = cardioByDate[dateStr];
-      html += `<div class="session-ex-row" style="color:var(--gold)"><span>🏃 Cardio</span><span>${c.minutes != null ? c.minutes + " min" : ""}${c.done ? " ✓" : ""}</span></div>`;
+      html += `<div class="session-ex-row" style="color:var(--gold)"><span>🏃 Cardio</span><span>${[c.minutes != null ? c.minutes + " min" : "", c.steps != null ? Number(c.steps).toLocaleString() + " steps" : ""].filter(Boolean).join(" · ")}${c.done ? " ✓" : ""}</span></div>`;
     }
     w.exercises.forEach(ex => {
       const entries = rows.filter(r => r.exercise === ex.name && (r.weight != null || r.actual_reps != null || r.done));
@@ -1604,7 +1614,7 @@ async function renderWeekView() {
       }
       if (cardioByDate[dateStr]) {
         const c = cardioByDate[dateStr];
-        html += `<div class="session-ex-row" style="color:var(--gold)"><span>🏃 Cardio</span><span>${c.minutes != null ? c.minutes + " min" : ""}${c.done ? " ✓" : ""}</span></div>`;
+        html += `<div class="session-ex-row" style="color:var(--gold)"><span>🏃 Cardio</span><span>${[c.minutes != null ? c.minutes + " min" : "", c.steps != null ? Number(c.steps).toLocaleString() + " steps" : ""].filter(Boolean).join(" · ")}${c.done ? " ✓" : ""}</span></div>`;
         if (c.notes) html += `<div style="color:var(--chalk-faint);font-size:11.5px;margin:2px 0 4px;padding-left:15px;font-style:italic">"${escapeHtml(c.notes)}"</div>`;
       }
       html += `</div>`;
