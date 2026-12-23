@@ -171,12 +171,14 @@
     <button class="tab-btn active" data-tab="train">Train</button>
     <button class="tab-btn" data-tab="progress">Progress</button>
     <button class="tab-btn" data-tab="notes">Notes</button>
+    <button class="tab-btn" data-tab="targets">Targets</button>
     <button class="tab-btn" data-tab="guide">Guide</button>
   </div>
 
   <div id="trainTab"></div>
   <div id="progressTab" style="display:none"></div>
   <div id="notesTab" style="display:none"></div>
+  <div id="targetsTab" style="display:none"></div>
   <div id="guideTab" style="display:none"></div>
 </div>
 
@@ -467,7 +469,18 @@ function localDateStr(d) {
 let unit = localStorage.getItem("ivneet_unit_pref") || "lb"; // unit label only, not data — safe to keep local
 let currentDate = localDateStr(new Date());
 let lastKnownRealDate = currentDate; // tracks the actual calendar date, separately from whichever date the person is viewing
-let currentWorkoutId = "day1";
+const WEEKDAY_WORKOUT = {5:"day6",6:"day1",0:"day2",1:"day5",2:"day3",3:"day4",4:"day5"};
+function initialWorkoutId() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("ivneet_last_workout") || "null");
+    if (saved && saved.date === currentDate && saved.id) return saved.id;
+  } catch (e) {}
+  return WEEKDAY_WORKOUT[new Date().getDay()] || "day1";
+}
+let currentWorkoutId = initialWorkoutId();
+function rememberWorkout() {
+  try { localStorage.setItem("ivneet_last_workout", JSON.stringify({ date: currentDate, id: currentWorkoutId })); } catch (e) {}
+}
 let currentLog = {}; // { "exIdx-setIdx": {weight, reps, done, rowId, perSide, notes, targetReps} }
 let exercisePerSide = {}; // { exIdx: boolean } — total vs per-side weight, per exercise
 let extraSets = {}; // { exIdx: number } — sets logged beyond the program's planned count
@@ -1178,6 +1191,7 @@ function renderTrain() {
           <div class="exercise-target mono">Logged per date, separate from lifting</div>
         </div>
       </div>
+      ${cardioTargetHtml(currentDate)}
       <div id="cardioStatusLine" class="status-line"></div>
       <div class="field-row" style="margin-top:8px">
         <div class="field">
@@ -1185,7 +1199,7 @@ function renderTrain() {
           <input type="number" inputmode="numeric" id="cardioMinutes" placeholder="min" value="${cardioEntry.minutes ?? ''}" />
         </div>
         <div class="field">
-          <label>STEPS (goal 10,000)</label>
+          <label>STEPS (goal 7,000)</label>
           <input type="number" inputmode="numeric" id="cardioSteps" placeholder="steps" value="${cardioEntry.steps ?? ''}" />
         </div>
         <div class="field" style="display:flex;align-items:flex-end;gap:8px;">
@@ -1210,6 +1224,7 @@ function renderTrain() {
   };
   document.getElementById("workoutSelect").onchange = async (e) => {
     currentWorkoutId = e.target.value;
+    rememberWorkout();
     await loadSession(currentDate, currentWorkoutId);
     renderTrain();
   };
@@ -1366,6 +1381,7 @@ function jumpToEditDay(dateStr, workoutId) {
   document.getElementById("progressTab").style.display = "none";
   document.getElementById("notesTab").style.display = "none";
   document.getElementById("guideTab").style.display = "none";
+  document.getElementById("targetsTab").style.display = "none";
   loadSession(currentDate, currentWorkoutId).then(renderTrain);
 }
 
@@ -1865,6 +1881,91 @@ async function renderNotes() {
   el.innerHTML = html;
 }
 
+
+/* ============================================================
+   TARGETS — what "strong intermediate" looks like for her bodyweight and age
+   Built from Strength Level's published female standards (lifter-submitted
+   data, not research trials): halfway between Intermediate and Advanced,
+   scaled for bodyweight (about 108 lb) and an estimated age adjustment.
+   ============================================================ */
+const TARGETS = [{"day": "Day 1 · Lower", "name": "Hack Squat", "max": 190, "work": 150, "reps": "5–8", "note": "Machines differ in angle and sled weight, so treat as a rough guide.", "per": false}, {"day": "Day 1 · Lower", "name": "Split Squat, Smith or machine (total bar load)", "max": 75, "work": 55, "reps": "8–10", "note": "Based on barbell Bulgarian split squat standards. No standard exists for your Booty Builder machine.", "per": false}, {"day": "Day 1 · Lower", "name": "Dumbbell Split Squat (each dumbbell)", "max": 32, "work": 25, "reps": "8–10", "note": "", "per": true}, {"day": "Day 1 · Lower", "name": "Leg Press, 45° sled", "max": 300, "work": 210, "reps": "10–12", "note": "Includes the sled's own weight on some machines.", "per": false}, {"day": "Day 1 · Lower", "name": "Leg Press, seated/horizontal", "max": 220, "work": 155, "reps": "10–12", "note": "", "per": false}, {"day": "Day 1 · Lower", "name": "Leg Extension", "max": 120, "work": 80, "reps": "10–15", "note": "", "per": false}, {"day": "Day 1 · Lower", "name": "Seated Leg Curl", "max": 95, "work": 65, "reps": "10–12", "note": "", "per": false}, {"day": "Day 1 · Lower", "name": "Standing Calf Raise (machine)", "max": 185, "work": 125, "reps": "10–15", "note": "", "per": false}, {"day": "Day 2 · Pull", "name": "Lat Pulldown", "max": 80, "work": 60, "reps": "6–10", "note": "", "per": false}, {"day": "Day 2 · Pull", "name": "Seated Cable Row", "max": 85, "work": 60, "reps": "8–12", "note": "", "per": false}, {"day": "Day 2 · Pull", "name": "One-Arm Dumbbell Row (each dumbbell)", "max": 37, "work": 27, "reps": "8–12", "note": "", "per": true}, {"day": "Day 2 · Pull", "name": "Reverse Pec Deck", "max": 30, "work": 20, "reps": "12–15", "note": "", "per": false}, {"day": "Day 2 · Pull", "name": "Dumbbell Lateral Raise (each dumbbell)", "max": 17, "work": 11, "reps": "12–15", "note": "", "per": true}, {"day": "Day 2 · Pull", "name": "Hammer Curl (each dumbbell)", "max": 22, "work": 15, "reps": "10–12", "note": "", "per": true}, {"day": "Day 3 · Glutes", "name": "Hip Thrust (barbell reference)", "max": 200, "work": 160, "reps": "5–8", "note": "Standard is for a barbell. Your Booty Builder machine will not match it.", "per": false}, {"day": "Day 3 · Glutes", "name": "Deadlift (Booty Builder Machine)", "max": 170, "work": 135, "reps": "6–8", "note": "Barbell deadlift reference (about 170 lb for your size, age-adjusted). No standard exists for the machine, so track your own progress.", "per": false}, {"day": "Day 3 · Glutes", "name": "Reverse Lunge (each dumbbell)", "max": 37, "work": 27, "reps": "8–10", "note": "", "per": true}, {"day": "Day 3 · Glutes", "name": "Lying Leg Curl", "max": 75, "work": 50, "reps": "10–12", "note": "", "per": false}, {"day": "Day 3 · Glutes", "name": "Hip Abduction", "max": 140, "work": 80, "reps": "15–20", "note": "", "per": false}, {"day": "Day 4 · Push", "name": "Dumbbell Chest Press (each dumbbell)", "max": 37, "work": 30, "reps": "6–8", "note": "", "per": true}, {"day": "Day 4 · Push", "name": "Incline Dumbbell Press (each dumbbell)", "max": 35, "work": 27, "reps": "8–10", "note": "", "per": true}, {"day": "Day 4 · Push", "name": "Dumbbell Shoulder Press (each dumbbell)", "max": 27, "work": 20, "reps": "8–10", "note": "", "per": true}, {"day": "Day 4 · Push", "name": "Overhead Triceps Extension (cable)", "max": 40, "work": 30, "reps": "10–12", "note": "", "per": false}, {"day": "Day 4 · Push", "name": "Rope Triceps Pressdown", "max": 45, "work": 30, "reps": "10–12", "note": "", "per": false}, {"day": "Day 6 · Light", "name": "Dumbbell Biceps Curl (each dumbbell)", "max": 22, "work": 15, "reps": "10–12", "note": "", "per": true}];
+
+const BODYWEIGHT_YARDSTICKS = [
+  ["Pull-ups (strict, no assistance)", "1 rep, then 3, then 5"],
+  ["Push-ups (full, from the floor)", "8–10 clean reps"],
+  ["Front plank", "60 seconds"],
+  ["Side plank", "45 seconds each side"],
+];
+
+function targetWeight(lb) {
+  if (unit === "kg") return (Math.round(lb * 0.45359 * 2) / 2) + " kg";
+  return lb + " lb";
+}
+
+function renderTargets() {
+  const el = document.getElementById("targetsTab");
+  const days = [];
+  TARGETS.forEach(t => { if (!days.includes(t.day)) days.push(t.day); });
+  let html = `
+    <div class="exercise-card">
+      <div class="exercise-name disp">Strong intermediate targets</div>
+      <div class="exercise-target mono" style="line-height:1.55;margin-top:6px">
+        Goal weights for about 108 lb at age 50+. "Strong intermediate" means halfway between the Intermediate and Advanced levels.
+        Two numbers per lift: your estimated one-rep max, and the working weight for the reps in your plan (about 2 reps left in reserve).
+      </div>
+    </div>`;
+  days.forEach(d => {
+    html += `<div class="section-label disp" style="margin:16px 0 6px;font-size:15px">${escapeHtml(d)}</div>`;
+    TARGETS.filter(t => t.day === d).forEach(t => {
+      html += `
+        <div class="exercise-card">
+          <div class="exercise-name disp">${escapeHtml(t.name)}</div>
+          <div class="exercise-target mono">Working weight: <b>${targetWeight(t.work)}</b> for ${escapeHtml(t.reps)} reps</div>
+          <div class="exercise-target mono">Estimated max: ${targetWeight(t.max)}</div>
+          ${t.note ? `<div style="color:var(--chalk-faint);font-size:12px;margin-top:4px;line-height:1.45">${escapeHtml(t.note)}</div>` : ""}
+        </div>`;
+    });
+  });
+  html += `<div class="section-label disp" style="margin:16px 0 6px;font-size:15px">Bodyweight yardsticks</div>`;
+  BODYWEIGHT_YARDSTICKS.forEach(y => {
+    html += `<div class="exercise-card"><div class="exercise-name disp">${escapeHtml(y[0])}</div><div class="exercise-target mono">${escapeHtml(y[1])}</div></div>`;
+  });
+  html += `
+    <div class="exercise-card">
+      <div class="exercise-name disp">How to read this</div>
+      <div style="color:var(--chalk-dim);font-size:13px;line-height:1.55;margin-top:6px">
+        • These are long-term guides, not the weight to start with. Begin lighter and add weight when you reach the top of the rep range with 2 reps left.<br>
+        • Dumbbell numbers are per dumbbell. Machine numbers differ from gym to gym, so your own trend matters more than the number.<br>
+        • Small lifts (lateral raises, curls) vary a lot between people. Don't chase those targets.<br>
+        • The standards come from lifter-submitted data, and the bodyweight and age adjustments are rough estimates. The bodyweight yardsticks are my own judgment.
+      </div>
+    </div>`;
+  el.innerHTML = html;
+}
+
+
+/* Daily cardio + steps plan (by weekday). Steps are a total-day goal; cardio walking counts toward it. */
+const CARDIO_BY_WEEKDAY = {
+  5: {name:"Friday (light day)",  mins:"25 min", effort:"6–7 out of 10, steady (talk in short sentences)", how:"Bike or treadmill, steady pace", steps:7000},
+  6: {name:"Saturday (lower)",    mins:"10–15 min", effort:"4 out of 10, easy (full conversation)", how:"Walk or bike after lifting", steps:7000},
+  0: {name:"Sunday (pull)",       mins:"20 min", effort:"5–6 out of 10, steady brisk", how:"Walk, incline walk or bike after lifting", steps:7000},
+  1: {name:"Monday (rest)",       mins:"30–40 min", effort:"4 out of 10, brisk walk", how:"Flat or 3–6% incline walk", steps:7000},
+  2: {name:"Tuesday (glutes)",    mins:"10–15 min", effort:"4 out of 10, easy (full conversation)", how:"Walk or bike after lifting", steps:7000},
+  3: {name:"Wednesday (push)",    mins:"15–20 min intervals", effort:"1 min hard (8–9 out of 10) + 1 min easy, 8 rounds, plus 3–5 min easy warm-up and cool-down", how:"Bike or incline treadmill. If legs are sore, do 20 min steady instead", steps:7000},
+  4: {name:"Thursday (rest)",     mins:"30–40 min", effort:"4 out of 10, brisk walk", how:"Flat or 3–6% incline walk", steps:7000}
+};
+function cardioTargetHtml(dateStr) {
+  const [y,m,d] = String(dateStr).split("-").map(Number);
+  const c = CARDIO_BY_WEEKDAY[new Date(y, m-1, d).getDay()];
+  if (!c) return "";
+  return `<div style="background:var(--surface-2,#eef4ff);border-radius:8px;padding:10px 12px;margin:8px 0;font-size:13px;line-height:1.5;color:var(--chalk)">
+    <b>${c.name}</b><br>
+    Cardio: <b>${c.mins}</b><br>
+    Effort: ${c.effort}<br>
+    How: ${c.how}<br>
+    Steps for the whole day: <b>about ${c.steps.toLocaleString()}</b> (your cardio walk counts toward it)
+  </div>`;
+}
 function renderGuide() {
   const el = document.getElementById("guideTab");
   el.innerHTML = GUIDE_SECTIONS.map((s, i) => `
@@ -1898,6 +1999,8 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
     document.getElementById("progressTab").style.display = tab === "progress" ? "block" : "none";
     document.getElementById("notesTab").style.display = tab === "notes" ? "block" : "none";
     document.getElementById("guideTab").style.display = tab === "guide" ? "block" : "none";
+    document.getElementById("targetsTab").style.display = tab === "targets" ? "block" : "none";
+    if (tab === "targets") renderTargets();
     if (tab === "progress") renderProgress();
     if (tab === "notes") renderNotes();
   });
