@@ -485,6 +485,38 @@ function initialWorkoutId() {
   return WEEKDAY_WORKOUT[new Date().getDay()] || "day1";
 }
 let currentWorkoutId = initialWorkoutId();
+/* Pick the workout to open on, from what has actually been logged (not the weekday):
+   1. a workout you already picked today stays picked
+   2. 3 training days in a row (ending yesterday) -> the rest-day page (Day 5)
+   3. otherwise the next workout in the cycle after the last one you logged (rest-day logs don't count) */
+const WORKOUT_CYCLE = ["day1", "day2", "day3", "day4", "day6"];
+async function suggestStartWorkout() {
+  const fallback = currentWorkoutId;
+  try {
+    const saved = JSON.parse(localStorage.getItem("ivneet_last_workout") || "null");
+    if (saved && saved.date === currentDate && saved.id) return saved.id;
+  } catch (e) {}
+  if (!sb) return fallback;
+  try {
+    const { data, error } = await sb.from("logs").select("date,workout,weight,actual_reps,done").order("date", { ascending: false }).limit(400);
+    if (error || !data) return fallback;
+    const byDate = {};
+    data.forEach(r => {
+      if (!WORKOUT_CYCLE.includes(r.workout)) return;
+      if (!(r.done || r.weight != null || r.actual_reps != null)) return;
+      const d = (byDate[r.date] = byDate[r.date] || {});
+      d[r.workout] = (d[r.workout] || 0) + 1;
+    });
+    const dates = Object.keys(byDate).sort().reverse();
+    if (!dates.length) return fallback;
+    const topWorkout = (d) => Object.entries(byDate[d]).sort((a, b) => b[1] - a[1])[0][0];
+    if (dates[0] === currentDate) return topWorkout(dates[0]); // already trained today
+    const dayBefore = (str, n) => { const [y, m, d] = str.split("-").map(Number); return localDateStr(new Date(y, m - 1, d - n)); };
+    if ([1, 2, 3].every(n => byDate[dayBefore(currentDate, n)])) return "day5";
+    const next = WORKOUT_CYCLE[(WORKOUT_CYCLE.indexOf(topWorkout(dates[0])) + 1) % WORKOUT_CYCLE.length];
+    return next;
+  } catch (e) { return fallback; }
+}
 function rememberWorkout() {
   try { localStorage.setItem("ivneet_last_workout", JSON.stringify({ date: currentDate, id: currentWorkoutId })); } catch (e) {}
 }
@@ -2305,6 +2337,7 @@ document.getElementById("trainTab").innerHTML = `<div class="loading-note">Loadi
     document.getElementById("trainTab").innerHTML = `<div class="empty-note">Waiting on the one-time database setup — see the banner above. Nothing has been deleted.</div>`;
     return;
   }
+  currentWorkoutId = await suggestStartWorkout();
   await loadSession(currentDate, currentWorkoutId);
   renderTrain();
   renderGuide();
